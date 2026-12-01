@@ -1,0 +1,39 @@
+# docker compose up --build      -> whole app on http://localhost:8080
+# docker compose up db           -> only the database, for coding with hot reload
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: tessel
+      POSTGRES_USER: tessel
+      POSTGRES_PASSWORD: tessel
+    ports:
+      - "5432:5432"
+    volumes:
+      - tessel-laravel-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tessel -d tessel"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      LOG_CHANNEL: stderr
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: tessel
+      DB_USERNAME: tessel
+      DB_PASSWORD: tessel
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  tessel-laravel-data:

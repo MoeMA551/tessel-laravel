@@ -1,0 +1,13 @@
+# Node / Vite
+node_modules/
+frontend/dist/
+
+# Laravel keeps its own backend/.gitignore (vendor/, .env ...)
+
+# IDE and OS
+.idea/
+.vscode/
+.DS_Store
+
+# Secrets
+.env
