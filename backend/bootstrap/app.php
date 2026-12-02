@@ -6,6 +6,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -30,4 +31,11 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         // Errors under /api are always JSON
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*'));
+
+        // Invalid input under /api: 400 {"error": "first problem"}, the same shape as every other API error
+        $exceptions->render(function (ValidationException $e, Request $request) {
+            if ($request->is('api/*')) {
+                return response()->json(['error' => $e->validator->errors()->first()], 400);
+            }
+        });
     })->create();

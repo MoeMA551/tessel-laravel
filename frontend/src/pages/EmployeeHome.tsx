@@ -1,19 +1,26 @@
 import { useEffect, useState } from 'react'
-import { Alert, Card, CardContent, Chip, CircularProgress, Stack, Typography } from '@mui/material'
-import { fetchEmployeeHome, type EmployeeHome as EmployeeHomeData } from '../api.ts'
+import { Alert, Box, Button, Card, CardContent, CircularProgress, Stack, Typography } from '@mui/material'
+import { fetchEmployeeHome, fetchMyLeave, type EmployeeHome as EmployeeHomeData, type MyLeave } from '../api.ts'
 import { AppShell } from '../components/AppShell.tsx'
+import { BalanceCard } from '../leave/BalanceCard.tsx'
+import { MyRequests } from '../leave/MyRequests.tsx'
+import { RequestDialog } from '../leave/RequestDialog.tsx'
 
-type State = { kind: 'loading' } | { kind: 'loaded'; data: EmployeeHomeData } | { kind: 'error' }
-
-const COMING_NEXT = ['Ask for time off', 'Clock in and out', 'Explain a late or missed clock-in']
+type State =
+  | { kind: 'loading' }
+  | { kind: 'loaded'; home: EmployeeHomeData; leave: MyLeave }
+  | { kind: 'error' }
 
 export function EmployeeHome() {
   const [state, setState] = useState<State>({ kind: 'loading' })
+  const [reloadKey, setReloadKey] = useState(0)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [sent, setSent] = useState(false)
 
   useEffect(() => {
     let ignore = false
-    fetchEmployeeHome()
-      .then((data): State => ({ kind: 'loaded', data }))
+    Promise.all([fetchEmployeeHome(), fetchMyLeave()])
+      .then(([home, leave]): State => ({ kind: 'loaded', home, leave }))
       .catch((): State => ({ kind: 'error' }))
       .then((next) => {
         if (!ignore) setState(next)
@@ -21,7 +28,13 @@ export function EmployeeHome() {
     return () => {
       ignore = true
     }
-  }, [])
+  }, [reloadKey])
+
+  const handleCreated = () => {
+    setDialogOpen(false)
+    setSent(true)
+    setReloadKey((k) => k + 1)
+  }
 
   return (
     <AppShell>
@@ -29,37 +42,44 @@ export function EmployeeHome() {
       {state.kind === 'error' && <Alert severity="error">Couldn't load your home page. Try again.</Alert>}
       {state.kind === 'loaded' && (
         <Stack spacing={3}>
-          <Typography variant="h4" component="h1">
-            Hi, {state.data.fullName.split(' ')[0]}
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap' }}>
+            <Typography variant="h4" component="h1">
+              Hi, {state.home.fullName.split(' ')[0]}
+            </Typography>
+            <Button variant="contained" onClick={() => setDialogOpen(true)}>
+              Ask for time off
+            </Button>
+          </Box>
 
-          <Card variant="outlined">
-            <CardContent>
-              <Typography variant="overline" color="text.secondary">
-                Your team
-              </Typography>
-              <Typography variant="h6">{state.data.teamName}</Typography>
-              {state.data.managerName && (
-                <Typography color="text.secondary">Manager: {state.data.managerName}</Typography>
-              )}
-            </CardContent>
-          </Card>
+          {sent && (
+            <Alert severity="success" onClose={() => setSent(false)}>
+              Request sent. {state.home.managerName ?? 'Your manager'} will see it in their inbox.
+            </Alert>
+          )}
 
-          <Card variant="outlined">
-            <CardContent>
-              <Typography variant="overline" color="text.secondary">
-                Coming next
-              </Typography>
-              <Stack spacing={1} sx={{ mt: 1 }}>
-                {COMING_NEXT.map((item) => (
-                  <Stack key={item} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                    <Typography>{item}</Typography>
-                    <Chip size="small" label="Soon" />
-                  </Stack>
-                ))}
-              </Stack>
-            </CardContent>
-          </Card>
+          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
+            <BalanceCard balance={state.leave.balance} />
+            <Card variant="outlined">
+              <CardContent>
+                <Typography variant="overline" color="text.secondary">
+                  Your team
+                </Typography>
+                <Typography variant="h6">{state.home.teamName}</Typography>
+                {state.home.managerName && (
+                  <Typography color="text.secondary">Manager: {state.home.managerName}</Typography>
+                )}
+              </CardContent>
+            </Card>
+          </Box>
+
+          <MyRequests requests={state.leave.requests} />
+
+          <RequestDialog
+            open={dialogOpen}
+            available={state.leave.balance.available}
+            onClose={() => setDialogOpen(false)}
+            onCreated={handleCreated}
+          />
         </Stack>
       )}
     </AppShell>

@@ -5,7 +5,7 @@ Attendance and leave approvals for shift teams, with a **Laravel (PHP)** back en
 - **Product design:** Thales Felini — [Tessel case study](https://thalesfelini.com/tessel)
 - **Engineering:** Moe Myint Aung
 
-> Status: **Sprint 1 — login and roles.** Employees and managers log in and each sees only their own side. Managers see only their own team. The API matches the Java version exactly, so the same React app runs on both.
+> Status: **Sprint 2 — time off and approvals.** Employees ask for time off and see their balance; managers approve or deny from an inbox. Every change is written to an audit log. The API matches the Java version exactly, so the same React app runs on both.
 
 ## Try it
 
@@ -15,6 +15,17 @@ Attendance and leave approvals for shift teams, with a **Laravel (PHP)** back en
 | Employee | kenji.sato@example.com | demo1234 |
 
 The login page also has one-click demo buttons. All people and data are made up: two teams, Front Desk (Aiko + 6 people) and Housekeeping (Daniel + 2 people). They're created by a migration, so they appear everywhere without a separate seeding step.
+
+## Time-off rules
+
+- Days off = Monday to Friday between the dates, minus public holidays (Berlin, 2026–2028). The form shows the count before you send.
+- Vacation comes out of a yearly allowance (25 days, `config/tessel.php`); unpaid leave doesn't.
+- Available = allowance − taken − booked − waiting. Days used are added up from requests, never stored, so they can't drift.
+- No requests in the past, across New Year, or overlapping your own waiting or approved time off.
+- Managers only see and decide requests from their own team; another team's request answers 404. Denying needs a reason, which the employee sees.
+- Every request, approval and denial writes a row to `audit_log` in the same database transaction.
+- Two managers deciding at once: the request row is locked (`lockForUpdate`) while deciding, so the second one sees it's already decided (409).
+- The rules live in `app/Services/LeaveService.php`; controllers only read the input and shape the JSON.
 
 ## How login works
 
@@ -104,6 +115,14 @@ GitHub Actions runs all of them against PostgreSQL, plus lint and a production b
 | GET | `/api/auth/me` | logged in | `200 {id, fullName, email, role, teamName}`, or `401` |
 | GET | `/api/employee/home` | employees | `200 {fullName, teamName, managerName}` |
 | GET | `/api/manager/team` | managers | `200 {teamName, members: [{id, fullName, email}]}` |
+| GET | `/api/employee/leave` | employees | `200 {balance, requests}` for this year |
+| GET | `/api/employee/leave/days?start=&end=` | employees | `200 {days}` working days in the range |
+| POST | `/api/employee/leave-requests` | employees | JSON `{type, startDate, endDate, note}` → `201`, or `400 {error}` |
+| GET | `/api/manager/leave-requests?status=pending\|decided` | managers | own team's requests |
+| POST | `/api/manager/leave-requests/{id}/approve` | managers | optional `{reason}` → `200` |
+| POST | `/api/manager/leave-requests/{id}/deny` | managers | `{reason}` (required) → `200` |
+
+Errors always look like `{"error": "a sentence a person can read"}` (`ApiException`, and invalid input is turned into the same shape in `bootstrap/app.php`).
 
 ## Project layout
 
@@ -118,4 +137,4 @@ docker-compose.yml, render.yaml, .github/workflows/ci.yml
 
 ## Next
 
-Sprint 2: leave requests, balances and manager approvals.
+Sprint 3: clock in and out, and explaining late or missed clock-ins.

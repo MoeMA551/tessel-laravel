@@ -58,9 +58,30 @@ async function send(path: string, init: RequestInit = {}): Promise<Response> {
   return fetch(path, { ...init, method, headers, credentials: 'same-origin' })
 }
 
+// Errors from the API look like {"error": "a readable sentence"}
+async function errorFrom(response: Response): Promise<ApiError> {
+  try {
+    const body = (await response.json()) as { error?: string }
+    if (body?.error) return new ApiError(response.status, body.error)
+  } catch {
+    // no JSON body
+  }
+  return new ApiError(response.status, `Something went wrong (${response.status})`)
+}
+
 async function getJson<T>(path: string): Promise<T> {
   const response = await send(path)
-  if (!response.ok) throw new ApiError(response.status, `${path} returned ${response.status}`)
+  if (!response.ok) throw await errorFrom(response)
+  return (await response.json()) as T
+}
+
+async function postJson<T>(path: string, body?: unknown): Promise<T> {
+  const response = await send(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!response.ok) throw await errorFrom(response)
   return (await response.json()) as T
 }
 
@@ -89,3 +110,64 @@ export async function fetchMe(): Promise<Me | null> {
 
 export const fetchEmployeeHome = () => getJson<EmployeeHome>('/api/employee/home')
 export const fetchTeam = () => getJson<Team>('/api/manager/team')
+
+// ---- Time off (Sprint 2) ----
+
+export type LeaveType = 'VACATION' | 'UNPAID'
+export type LeaveStatus = 'PENDING' | 'APPROVED' | 'DENIED' | 'CANCELLED'
+
+export type Balance = {
+  year: number
+  total: number
+  taken: number
+  booked: number
+  pending: number
+  available: number
+}
+
+export type LeaveRequest = {
+  id: number
+  type: LeaveType
+  startDate: string // "2026-12-21"
+  endDate: string
+  days: number
+  note: string | null
+  status: LeaveStatus
+  decisionReason: string | null
+  decidedAt: string | null
+}
+
+export type MyLeave = {
+  balance: Balance
+  requests: LeaveRequest[]
+}
+
+export type TeamLeaveRequest = LeaveRequest & {
+  employeeId: number
+  employeeName: string
+  availableDays: number | null
+}
+
+export type NewLeaveRequest = {
+  type: LeaveType
+  startDate: string
+  endDate: string
+  note: string
+}
+
+export const fetchMyLeave = () => getJson<MyLeave>('/api/employee/leave')
+
+export const fetchWorkingDays = (start: string, end: string) =>
+  getJson<{ days: number }>(`/api/employee/leave/days?start=${start}&end=${end}`).then((r) => r.days)
+
+export const createLeaveRequest = (input: NewLeaveRequest) =>
+  postJson<LeaveRequest>('/api/employee/leave-requests', input)
+
+export const fetchTeamRequests = (status: 'pending' | 'decided') =>
+  getJson<TeamLeaveRequest[]>(`/api/manager/leave-requests?status=${status}`)
+
+export const approveRequest = (id: number, reason?: string) =>
+  postJson<LeaveRequest>(`/api/manager/leave-requests/${id}/approve`, reason ? { reason } : undefined)
+
+export const denyRequest = (id: number, reason: string) =>
+  postJson<LeaveRequest>(`/api/manager/leave-requests/${id}/deny`, { reason })
