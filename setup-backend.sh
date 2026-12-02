@@ -21,7 +21,7 @@ echo "1/4  Creating a new Laravel 13 app in backend/ ..."
 docker run --rm -v "$PWD":/app -w /app composer:2 \
   create-project laravel/laravel:^13.0 backend --prefer-dist --no-interaction
 
-echo "2/4  Adding API routes (installs Laravel Sanctum, needed for login in Sprint 1) ..."
+echo "2/4  Adding API routes (routes/api.php) ..."
 docker run --rm -v "$PWD/backend":/app -w /app composer:2 \
   php artisan install:api --without-migration-prompt --no-interaction
 
