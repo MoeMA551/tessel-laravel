@@ -5,13 +5,30 @@ Attendance and leave approvals for shift teams, with a **Laravel (PHP)** back en
 - **Product design:** Thales Felini — [Tessel case study](https://thalesfelini.com/tessel)
 - **Engineering:** Moe Myint Aung
 
-> Status: **Sprint 0 — skeleton online.** React, Laravel and PostgreSQL talk to each other, tests run on every pull request, and the app deploys as one Docker image.
+> Status: **Sprint 1 — login and roles.** Employees and managers log in and each sees only their own side. Managers see only their own team. The API matches the Java version exactly, so the same React app runs on both.
+
+## Try it
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Manager | aiko.tanaka@example.com | demo1234 |
+| Employee | kenji.sato@example.com | demo1234 |
+
+The login page also has one-click demo buttons. All people and data are made up: two teams, Front Desk (Aiko + 6 people) and Housekeeping (Daniel + 2 people). They're created by a migration, so they appear everywhere without a separate seeding step.
+
+## How login works
+
+- React and the API are on the same site, so the API routes (`routes/spa.php`) use Laravel's **web** middleware: login is kept in a server session (HttpOnly cookie) and JavaScript never sees a token.
+- CSRF: Laravel sends an `XSRF-TOKEN` cookie; React returns it in the `X-XSRF-TOKEN` header on every POST.
+- `Auth::attempt` checks the bcrypt password hash and that the account is active; the session id is renewed after login. Login is limited to 10 tries a minute.
+- Roles are checked on the server for every request by the `role:` middleware (`EnsureRole`): `/api/employee/*` = employees, `/api/manager/*` = managers. Not logged in = 401, wrong role = 403.
+- A manager's team comes from their session, never from the request, so they can't ask for another team's data.
 
 ## Stack
 
 | Part | Tools |
 | --- | --- |
-| Back end | PHP 8.4, Laravel 13, Sanctum (for login in Sprint 1) |
+| Back end | PHP 8.4, Laravel 13 (session login, middleware for roles) |
 | Database | PostgreSQL 16, Laravel migrations |
 | Front end | React, TypeScript, Vite, MUI |
 | Tests | PHPUnit (Laravel feature tests), Vitest, Testing Library |
@@ -35,7 +52,7 @@ It creates `backend/` (Laravel 13), turns on API routes, and copies Tessel's own
 docker compose up --build
 ```
 
-Open http://localhost:8080. The status card should say **API: up** and **Database: up**.
+Open http://localhost:8080 and log in with a demo account.
 
 **For coding (hot reload):**
 
@@ -70,7 +87,7 @@ GitHub Actions runs all of them against PostgreSQL, plus lint and a production b
    docker run --rm -v "$PWD/backend":/app -w /app composer:2 php artisan key:generate --show
    ```
 3. In Render: **New → Blueprint**, pick the repo. `render.yaml` creates the web service and the database; paste the key when Render asks for `APP_KEY`.
-4. When the deploy finishes, open the service URL: the status card should show both checks as up.
+4. When the deploy finishes, open the service URL and log in with a demo account.
 
 ## How it fits together
 
@@ -79,9 +96,14 @@ GitHub Actions runs all of them against PostgreSQL, plus lint and a production b
 
 ## API
 
-| Method | Path | Returns |
-| --- | --- | --- |
-| GET | `/api/health` | `200 {status: "ok", database: "up", time}`, or `503` with `database: "down"` |
+| Method | Path | Who | Returns |
+| --- | --- | --- | --- |
+| GET | `/api/health` | anyone | `200 {status, database, time}`, or `503` if the database is down |
+| POST | `/api/auth/login` | anyone | form fields `username` (email), `password` → `200` user, or `401 {error}` |
+| POST | `/api/auth/logout` | logged in | `204` |
+| GET | `/api/auth/me` | logged in | `200 {id, fullName, email, role, teamName}`, or `401` |
+| GET | `/api/employee/home` | employees | `200 {fullName, teamName, managerName}` |
+| GET | `/api/manager/team` | managers | `200 {teamName, members: [{id, fullName, email}]}` |
 
 ## Project layout
 
@@ -96,4 +118,4 @@ docker-compose.yml, render.yaml, .github/workflows/ci.yml
 
 ## Next
 
-Sprint 1: login with two roles (employee, manager) using Sanctum, and made-up seed data.
+Sprint 2: leave requests, balances and manager approvals.

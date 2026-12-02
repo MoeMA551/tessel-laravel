@@ -23,6 +23,7 @@ services:
       APP_ENV: local
       APP_DEBUG: "true"
       LOG_CHANNEL: stderr
+      SESSION_LIFETIME: 480 # minutes: logins last a work shift
       DB_CONNECTION: pgsql
       DB_HOST: db
       DB_PORT: 5432
